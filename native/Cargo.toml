@@ -1,0 +1,42 @@
+# The native blocks: Notch, in Rust.
+#
+# `crate-type = ["cdylib", "rlib"]` makes one source two things. The cdylib is
+# the plug-in `signalcraft blocks pack` builds and packs as the block package
+# community-blocks-native - one file that works in signalcraft.exe, in a C#
+# program and in a Rust program. The rlib is the same blocks as an ordinary
+# Cargo dependency, which is how a generated Rust program takes them: compiled
+# in, with nothing crossing a table.
+#
+# `signalcraft` with `default-features = false, features = ["block"]` is the
+# half a block author needs - the Block trait, export_blocks! and the DSP - and
+# no engine. It is not published: every SignalCraft install carries its
+# source, and eng/use-signalcraft.ps1 links the one this repository is pinned
+# to into `.sdk/`. A program that uses these blocks replaces this dependency
+# with its own `signalcraft`, so there is only ever one engine.
+#
+# The package name and version ARE the plug-in's id and version (the engine
+# reads them from here), so they must match signalcraft-library.json beside
+# this file; `blocks pack` refuses a library that disagrees.
+
+[package]
+name = "community-blocks-native"
+version = "2.0.0"
+edition = "2024"
+# Not published: `blocks pack` carries the source in the package, and a
+# generated Rust program builds it from there.
+publish = false
+license = "MIT"
+description = "SignalCraft community blocks, native half: a notch filter"
+repository = "https://github.com/modarken/signalcraft-community-blocks"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+signalcraft = { path = "../.sdk/rust/signalcraft", default-features = false, features = ["block"] }
+
+# A crate of its own, not a member of any workspace above it.
+[workspace]
+
+[profile.release]
+codegen-units = 1

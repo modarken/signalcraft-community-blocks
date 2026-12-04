@@ -3,125 +3,183 @@
 A block library for [SignalCraft](https://github.com/modarken/signalcraft), and a
 worked example of how to write one.
 
-It ships **two C# blocks** (`Rds`, `Squelch`) and **one C++ block** (`Notch`),
-and it is published **three ways from this one repository** — which is the point
-of it. If you are writing your own library, copy this layout.
+It ships **two C# blocks** (`Rds`, `Squelch`) and **one Rust block** (`Notch`),
+as **two block packages built from this one repository** - one per language,
+because a SignalCraft block package is one kind of library. If you are writing
+your own library, copy this layout.
 
-| Block | Language | What it does |
-|---|---|---|
-| `Rds` | C# | Decodes the RDS subcarrier out of an FM multiplex — station name, programme type, radio text |
-| `Squelch` | C# | Passes audio while it is loud enough, mutes it when it is not |
-| `Notch` | C++ | Removes one frequency and leaves the rest |
+| Block | Package | Language | What it does |
+|---|---|---|---|
+| `Community.Rds` | `community-blocks` | C# | Decodes the RDS subcarrier out of an FM multiplex - station name, programme type, radio text |
+| `Community.Squelch` | `community-blocks` | C# | Passes audio while it is loud enough, mutes it when it is not |
+| `Notch` | `community-blocks-native` | Rust | Removes one frequency and leaves the rest |
 
 **`Rds` is also the largest worked example here**, and the most honest one about
-what a library is for. It is ~400 lines of hand-written DSP — mixer, matched
-filter, AGC, timing recovery, carrier recovery, slicer — because SignalCraft has
-no digital-demodulation blocks yet. The file says so at the top and lists what
-each stage will become. A library is where that work can live and be useful
-today, instead of waiting for the core to grow.
+what a library is for. It is ~400 lines of hand-written DSP - mixer, matched
+filter, AGC, timing recovery, carrier recovery, slicer - written before
+SignalCraft had digital-demodulation blocks. The file says so at the top and
+lists what each stage could become. A library is where that work can live and
+be useful, instead of waiting for the core to grow.
+
+This is **2.0.0**, for the Rust SignalCraft (block interface 1). The last
+release for the C++ SignalCraft (0.7.45) is **1.1.4**, tag `v1.1.4`.
 
 ---
 
 ## Using it
 
-Pick **one** of the three. They deliver the same blocks, so taking two means the
-same blocks arrive twice and SignalCraft refuses the design (`SCG118`).
+### In a design: install the packages
 
-### 1. Import this repository directly
+Each package is a `.scpkg` attached to the GitHub release. Install the ones
+whose blocks you use:
 
-In the studio: **Blocks → Import block library…**, and paste this repository's
-URL.
-
-You get the **source**. You can read it, edit your copy, and it compiles on your
-machine. Works for C# and C++ designs. This is the simplest route and the one to
-start with.
-
-### 2. NuGet — `SignalCraft.Community.Blocks`
-
-For **C# designs**. A prebuilt package; your generated project gets a
-`PackageReference` and NuGet restores it.
-
-### 3. vcpkg — `signalcraft-community-blocks`
-
-For **C++ designs**. A prebuilt port; your generated `CMakeLists.txt` gets a
-`find_package` and a link line.
-
----
-
-## What makes this a library
-
-Two files, and neither is large.
-
-**`signalcraft-library.json`** at the root marks the folder as a library:
-
-```json
-{
-  "id": "community-blocks",
-  "version": "1.1.4",
-  "name": "SignalCraft community blocks",
-  "also": {
-    "nuget": "SignalCraft.Community.Blocks",
-    "vcpkg": "signalcraft-community-blocks"
-  }
-}
+```powershell
+signalcraft blocks install https://github.com/modarken/signalcraft-community-blocks/releases/download/v2.0.0/community-blocks-2.0.0.scpkg
+signalcraft blocks install https://github.com/modarken/signalcraft-community-blocks/releases/download/v2.0.0/community-blocks-native-2.0.0.scpkg
 ```
 
-`id` is the **identity** and never changes — not when the version moves, not
-ever. A library that renames itself between releases becomes an unrecognised
-stub in every design that used it, which is a real bug people hit in other
-software and fix by hand-editing project files.
+`signalcraft blocks install modarken/signalcraft-community-blocks@v2.0.0` takes
+only the first `.scpkg` a release carries, so for this two-package release name
+each file. Installing puts a package in your libraries folder
+(`%LOCALAPPDATA%\SignalCraft\libraries\`, `~/.local/share/SignalCraft/libraries/`)
+and never replaces one already there - `signalcraft blocks remove <id>` first.
 
-`also` is what makes the three routes one library rather than three. The names
-are unrelated strings chosen by three different packaging systems, and nobody
-but you could know they are the same thing — so you say so, and SignalCraft can
-then tell somebody they are about to import the same library twice.
+The project file says what the design needs, and each block names its package
+with `from`:
 
-**`blocks.json`** describes the blocks in the same format `signalcraft catalog`
-writes. The **C++** one has to be there: nothing can ask a compiled binary what
-it contains. The **C#** ones are there because this library is ALSO a NuGet
-package, and a package is restored when the generated project builds - long
-after `signalcraft build` needed to type-check the design. A library shipping
-C# blocks only as source needs no entry for them; the source is compiled and
-read.
+```jsonc
+// my-radio.scproj
+{ "imports": [
+    { "name": "community-blocks",        "version": "2.0.0" },
+    { "name": "community-blocks-native", "version": "2.0.0" } ] }
+```
+
+```jsonc
+{ "id": "rds",   "type": "Community.Rds",     "from": "community-blocks",        "params": { "mpx_rate": 240000 } }
+{ "id": "quiet", "type": "Community.Squelch", "from": "community-blocks",        "params": { "threshold": 0.02 } }
+{ "id": "hum",   "type": "Notch",             "from": "community-blocks-native", "params": { "sample_rate": 48000, "frequency": 60 } }
+```
+
+The studio shows each package's blocks under its own name on the palette and
+reads only its `blocks.json`; the code is loaded by the process that runs the
+graph. A program a design compiles into carries the packages it uses in its own
+`packages/` folder, so it runs on a machine with no libraries installed.
+
+### In a C# program you write: NuGet
+
+`SignalCraft.Community.Blocks` is the same C# assembly as a NuGet package, for a
+program that references blocks the ordinary .NET way, and for a project's
+imports as `{ "name": "SignalCraft.Community.Blocks", "kind": "nuget" }`.
+`community-blocks` names it in its manifest's `also`, so SignalCraft can tell a
+design that imports both routes that it has the same blocks twice (`SCG118`):
+**use one route, not two.**
+
+### In a Rust program you write: Cargo
+
+`community-blocks-native` is an ordinary crate as well as a plug-in.
+`community_blocks_native::create("Notch", &settings)` makes the block compiled
+in, with nothing crossing a table; a Rust program a design compiles into does
+exactly that, from the crate's source carried in the package.
 
 ---
 
 ## Layout
 
 ```
-signalcraft-library.json     marks this as a library, names the three routes
-blocks.json                  describes the C++ blocks, and the C# ones for NuGet
-blocks/
-  Rds.cs                     the C# blocks, as source
-  Squelch.cs
+dotnet/                      the package community-blocks: Rds, Squelch
+  signalcraft-library.json     its id and version, and its NuGet name
+  SignalCraft.Community.Blocks.csproj
+  Rds.cs, Squelch.cs
+native/                      the package community-blocks-native: Notch
+  signalcraft-library.json
+  Cargo.toml, src/
+tests/SignalCraft.Community.Blocks.Tests/   the C# blocks' tests
+examples/community-blocks-demo/             every block in one design, run
 
-csharp/                      the NuGet package
-cpp/                         the C++ block, plain CMake
-vcpkg/                       the vcpkg port
-
-NuGet.config                 where SignalCraft.Hosting comes from
-eng/sync-sdk.ps1             puts it there
-artifacts/nuget/             the local feed (contents gitignored)
+Directory.Build.props        the SignalCraft version, pinned exactly
+NuGet.config                 where SignalCraft's packages come from
+eng/use-signalcraft.ps1      points this checkout at a SignalCraft install
+eng/pack.ps1                 builds and packs both packages
 ```
 
-The three packaging folders are independent — each system reads its own files
-and ignores the rest, which is why one repository can be all three.
+Why two packages, and why these names: a block package is one kind of library
+- a C# assembly the .NET host loads (`kind: dotnet`), or a library that fills
+the C block table (`kind: plugin`) - so a library with blocks in two languages
+is two packages. `community-blocks` keeps the id the library has always had,
+because `id` is permanent and the C# blocks are the ones designs already name
+by that id. `community-blocks-native` is the plug-in half; "native" names the
+kind of package, not the language, so a C or C++ block added later belongs in
+it too. The folders are named the same way.
 
-### Building the NuGet half
+There is no root `signalcraft-library.json`, so this repository is not a
+source library the studio imports with **Blocks > Import block library**: it
+publishes built packages.
 
-Only needed if you are changing this repository; importing it needs none of
-this. A block derives from `BlockBase`, which lives in `SignalCraft.Hosting`,
-and SignalCraft is not published anywhere — so the package has to come from a
-local build:
+---
+
+## Building it
+
+Only needed if you are changing this repository. SignalCraft is not published
+anywhere, so both packages build against an install on your machine: an
+extracted SignalCraft zip, or an installed SignalCraft.
 
 ```powershell
-./eng/sync-sdk.ps1            # copies it from a sibling signalcraft checkout
-dotnet build csharp/SignalCraft.Community.Blocks.csproj -c Release
+./eng/use-signalcraft.ps1 -SignalCraft <the folder holding signalcraft.cmd>
+
+dotnet test tests/SignalCraft.Community.Blocks.Tests -c Release   # Rds, Squelch
+cargo test --release --manifest-path native/Cargo.toml            # Notch
+
+./eng/pack.ps1                         # build/packages/*.scpkg
+dotnet pack dotnet -c Release -o build/nuget    # the NuGet package
+./examples/community-blocks-demo/run.ps1        # install, validate, run, check
 ```
 
-The version is pinned exactly, in the csproj and in that script. A library
-published to strangers that floated with whatever SDK happened to be on the
-author's machine would not be something anybody could depend on.
+`use-signalcraft.ps1` copies SignalCraft's NuGet packages into
+`artifacts/nuget` (the only source `NuGet.config` allows for `SignalCraft.*`)
+and links the install's Rust crate source into `.sdk/`, where
+`native/Cargo.toml` finds it. Both are gitignored, so nothing checked in names a
+folder on anybody's machine. It refuses an install whose version is not the one
+`Directory.Build.props` pins: a library published to strangers that floated with
+whatever SignalCraft was on the author's machine would not be something anybody
+could depend on.
+
+### What the tests hold
+
+- **Squelch**, sample by sample, against its rule: open at the threshold, muted
+  after `hold` quiet samples, state carried across calls.
+- **Notch**, against the RBJ cookbook's magnitude at named frequencies (the
+  notch frequency removed, 1 kHz passed at 0.999995), and **bit for bit against
+  the C++ block of 1.1.4**, compiled unchanged and run over the same input.
+- **Rds**, end to end: `RdsEncoder` writes an FM multiplex carrying a station
+  (PI, PS, PTY, radio text, written from the standard with its own checkword
+  arithmetic), and the block has to decode it - clean, through noise, at two
+  multiplex rates, with a radio-text A/B change.
+- The C# blocks' source is unchanged from 1.1.4, and gives the same bytes and
+  readings on SignalCraft 0.7.45 and on this SignalCraft.
+
+### Behaviour kept from 1.1.4
+
+These are as 1.1.4 had them, and a test holds each, so changing one is a
+decision rather than an accident:
+
+- `Notch`'s `width` turns Hz into the cookbook's octaves as `width / frequency`,
+  which is short by a factor of ln 2: the -3 dB points sit at `frequency +/-
+  0.35 * width`, so a "10 Hz" notch is about 6.9 Hz wide.
+- `Notch` at exactly half the sample rate designs a filter of NaN.
+- `Squelch` with `hold` 0 mutes everything, loud samples included.
+
+One change: `Notch`'s `frequency` and `width` lost their ceilings (1 MHz and
+10 kHz). SignalCraft now holds every set to a declared range, and a ceiling
+that is only true at some sample rates would silently move a notch at a higher
+one.
+
+### Moving a design from 1.1.4
+
+- `Rds` and `Squelch` are the same types, `Community.Rds` and
+  `Community.Squelch`, `from: "community-blocks"`.
+- The C++ `CommunityNotch` is now `Notch`, `from: "community-blocks-native"`,
+  with the same settings.
+- The vcpkg port and the CMake package are gone, with vcpkg from SignalCraft.
 
 ---
 
@@ -129,21 +187,21 @@ author's machine would not be something anybody could depend on.
 
 Copy this repository, then:
 
-1. Change `id` in `signalcraft-library.json` to something nobody else will use.
-   Reverse-DNS (`com.example.blocks`) is fine and so is a plain dashed name.
-2. Put your `.cs` files in `blocks/`. That is all a C#-only library needs — you
-   can delete `csharp/`, `cpp/`, `vcpkg/` and `blocks.json` and it will work.
-3. `git push`. That is publishing. There is no account to make, nothing to
-   upload and no registry to be listed in.
-4. Tag a release (`git tag v1.0.0 && git push --tags`) when you want people to
-   have something stable to pin to. SignalCraft offers the newest **release**
-   tag and will not push anybody onto a release candidate.
+1. Change each `id` in the `signalcraft-library.json` files to something nobody
+   else will use - reverse-DNS (`com.example.blocks`) is fine, and so is a plain
+   dashed name - and the crate's `name` in `native/Cargo.toml` to the same id:
+   a plug-in's id is its crate's name, and `blocks pack` refuses a library
+   whose id disagrees with its manifest.
+2. Put your C# blocks in `dotnet/` and your Rust ones in `native/`, and delete
+   the folder you do not need.
+3. `./eng/pack.ps1`, then attach the `.scpkg` files to a GitHub release.
+   There is no account to make and no registry to be listed in.
 
 ---
 
 ## Licensing
 
-**Blocks here are MIT. SignalCraft itself is not** — it is all rights reserved
+**Blocks here are MIT. SignalCraft itself is not** - it is all rights reserved
 (see its `LICENSE`), and that is deliberate on its author's part rather than an
 oversight. The two are separate works with separate terms, and this repository
 being MIT says nothing about the SDK it is written against.
@@ -153,6 +211,6 @@ this repository freely. Running them still requires a SignalCraft you are
 entitled to have.
 
 An out-of-tree library is also the right home for a block whose licensing does
-**not** fit — the licence stays yours, and somebody who wants the block chooses
-it deliberately by importing it. That is a large part of why this mechanism
+**not** fit - the licence stays yours, and somebody who wants the block chooses
+it deliberately by installing it. That is a large part of why this mechanism
 exists.

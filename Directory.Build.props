@@ -1,0 +1,14 @@
+<Project>
+  <!-- ======================================================================
+       The SignalCraft this library is built against, exactly.
+
+       The C# package references SignalCraft.Core at this version and no
+       other ([x], not "x or newer"), and eng/use-signalcraft.ps1 refuses an
+       install of any other version for both packages. Moving SignalCraft is
+       moving this line.
+       ====================================================================== -->
+  <PropertyGroup>
+    <SignalCraftVersion>0.7.46-dev.808.gcfaa730</SignalCraftVersion>
+    <CommunityBlocksVersion>2.0.0</CommunityBlocksVersion>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,67 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- =====================================================================
+       The C# blocks: Rds and Squelch.
+
+       ONE PROJECT, TWO ROUTES OUT.
+       - `signalcraft blocks pack` in this folder (eng/pack.ps1 does it on a
+         copy) runs `dotnet build -c Release`, loads the assembly through the
+         .NET host and packs it as the block package `community-blocks`, kind
+         "dotnet". That is the route for signalcraft.exe, the studio and every
+         program a design compiles into.
+       - `dotnet pack -c Release` writes SignalCraft.Community.Blocks.nupkg,
+         for a C# program somebody writes by hand: an ordinary PackageReference,
+         and `kind: nuget` in a project's imports.
+       Both are this one assembly, built from these files.
+
+       SignalCraft.Core is referenced and never copied: a class library's
+       build output does not carry its package dependencies, so the .scpkg
+       holds this assembly alone - the process that runs a graph already has
+       SignalCraft.Core, and a second copy would be a second, different
+       SignalCraft. In the .nupkg it is an ordinary dependency.
+       ===================================================================== -->
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>SignalCraft.Community.Blocks</AssemblyName>
+    <RootNamespace>Community</RootNamespace>
+
+    <PackageId>SignalCraft.Community.Blocks</PackageId>
+    <Version>$(CommunityBlocksVersion)</Version>
+    <Authors>modarken</Authors>
+    <Description>Community blocks for SignalCraft, in C#: an RDS decoder and a squelch. Also a SignalCraft block package, community-blocks - use one route, not two.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <RepositoryUrl>https://github.com/modarken/signalcraft-community-blocks</RepositoryUrl>
+
+    <!-- The blocks are written to be READ as examples rather than to satisfy
+         an analyser. -->
+    <EnableNETAnalyzers>false</EnableNETAnalyzers>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The names SignalCraft puts in scope for a C# block compiled from
+         source (ScriptCompiler.ImplicitUsingNamespaces). The block files carry
+         no `using` lines, so each still compiles unchanged as a script beside a
+         design; keep this list matching that one. -->
+    <Using Include="System" />
+    <Using Include="System.Collections.Generic" />
+    <Using Include="SignalCraft.Core" />
+    <Using Include="SignalCraft.Hosting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- BlockBase, IHostedBlock and the descriptors: the block contract.
+         Pinned exactly, in Directory.Build.props. -->
+    <PackageReference Include="SignalCraft.Core" Version="[$(SignalCraftVersion)]" />
+  </ItemGroup>
+
+</Project>

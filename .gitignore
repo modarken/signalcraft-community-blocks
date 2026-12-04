@@ -1,14 +1,21 @@
-# Build output
+# Build output: dotnet, cargo, eng/pack.ps1's staging and packages, the
+# example's generated programs and its scratch libraries folder
 bin/
 obj/
+target/
 build/
 *.nupkg
+*.scpkg
 
 # Dear ImGui layout, if a studio is ever run from here
 imgui.ini
 
+# The SignalCraft this checkout builds against: links eng/use-signalcraft.ps1
+# makes to an install, so nothing checked in names a folder on one machine.
+.sdk/
+
 # The local SignalCraft package feed (NuGet.config explains why it is here).
 # The FOLDER is tracked via its .gitkeep, because NuGet errors on a source
-# that does not exist; what eng/sync-sdk.ps1 puts in it is not.
+# that does not exist; what eng/use-signalcraft.ps1 puts in it is not.
 artifacts/nuget/*
 !artifacts/nuget/.gitkeep

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Writes the demo's input: seconds of FM multiplex carrying RDS, as raw
+       little-endian Float32, from the same encoder the tests prove the
+       decoder with. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Community.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../tests/SignalCraft.Community.Blocks.Tests/RdsEncoder.cs" Link="RdsEncoder.cs" />
+  </ItemGroup>
+</Project>

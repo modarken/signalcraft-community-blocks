@@ -1,0 +1,122 @@
+{
+  "scg_version": "0.1",
+  "metadata": {
+    "name": "Community blocks demo",
+    "description": "Every block of this library in one design, with no hardware. Top: an FM multiplex carrying RDS, played from build/mpx.f32 (make-mpx writes it), in real time through Community.Rds, whose recovered symbols go to build/symbols.f32 and whose readings carry the station. Bottom: a 1 kHz tone under 60 Hz hum, through Notch (Rust, community-blocks-native), which removes the hum, then Community.Squelch, to build/audio.f32.",
+    "author": "modarken",
+    "created": "2026-12-04T00:00:00Z"
+  },
+  "engine": {
+    "thread_groups": [ { "name": "rds" } ]
+  },
+  "variables": [
+    { "name": "mpx_rate", "value": 240000, "type": "double" },
+    { "name": "audio_rate", "value": 48000, "type": "double" },
+    { "name": "hum_hz", "value": 60, "type": "double" }
+  ],
+  "blocks": [
+    {
+      "id": "mpx",
+      "thread": "rds",
+      "type": "FileSource",
+      "label": "FM multiplex with RDS",
+      "params": { "path": "build/mpx.f32", "repeat": true },
+      "ui": { "x": 80, "y": 80, "width": 200, "height": 78 }
+    },
+    {
+      "id": "mpx_clock",
+      "thread": "rds",
+      "type": "Throttle",
+      "label": "Real time",
+      "params": { "sample_rate": "$mpx_rate" },
+      "ui": { "x": 340, "y": 80, "width": 180, "height": 78 }
+    },
+    {
+      "id": "rds",
+      "thread": "rds",
+      "type": "Community.Rds",
+      "from": "community-blocks",
+      "label": "RDS",
+      "params": { "mpx_rate": "$mpx_rate" },
+      "ui": { "x": 580, "y": 80, "width": 200, "height": 78 }
+    },
+    {
+      "id": "symbols",
+      "thread": "rds",
+      "type": "Complex32ToFloat32",
+      "label": "Symbols as floats",
+      "ui": { "x": 840, "y": 80, "width": 200, "height": 78 }
+    },
+    {
+      "id": "symbols_file",
+      "thread": "rds",
+      "type": "FileSink",
+      "label": "Symbols to a file",
+      "params": { "path": "build/symbols.f32" },
+      "ui": { "x": 1100, "y": 80, "width": 200, "height": 78 }
+    },
+    {
+      "id": "tone",
+      "type": "Oscillator",
+      "label": "1 kHz tone",
+      "params": { "sample_rate": "$audio_rate", "frequency": 1000, "amplitude": 0.2, "waveform": 0 },
+      "ui": { "x": 80, "y": 260, "width": 200, "height": 112 }
+    },
+    {
+      "id": "hum",
+      "type": "Oscillator",
+      "label": "Mains hum",
+      "params": { "sample_rate": "$audio_rate", "frequency": "$hum_hz", "amplitude": 0.5, "waveform": 0 },
+      "ui": { "x": 80, "y": 400, "width": 200, "height": 112 }
+    },
+    {
+      "id": "mix",
+      "type": "Add",
+      "label": "Tone and hum",
+      "params": { "num_inputs": 2 },
+      "ui": { "x": 340, "y": 320, "width": 160, "height": 78 }
+    },
+    {
+      "id": "audio_clock",
+      "type": "Throttle",
+      "label": "Real time",
+      "params": { "sample_rate": "$audio_rate" },
+      "ui": { "x": 560, "y": 320, "width": 180, "height": 78 }
+    },
+    {
+      "id": "notch",
+      "type": "Notch",
+      "from": "community-blocks-native",
+      "label": "Hum notch",
+      "params": { "sample_rate": "$audio_rate", "frequency": "$hum_hz", "width": 4 },
+      "ui": { "x": 800, "y": 320, "width": 200, "height": 78 }
+    },
+    {
+      "id": "squelch",
+      "type": "Community.Squelch",
+      "from": "community-blocks",
+      "label": "Squelch",
+      "params": { "threshold": 0.05, "hold": 480 },
+      "ui": { "x": 1060, "y": 320, "width": 200, "height": 78 }
+    },
+    {
+      "id": "audio_file",
+      "type": "FileSink",
+      "label": "Audio to a file",
+      "params": { "path": "build/audio.f32" },
+      "ui": { "x": 1320, "y": 320, "width": 200, "height": 78 }
+    }
+  ],
+  "connections": [
+    { "from": { "block": "mpx", "port": "out" }, "to": { "block": "mpx_clock", "port": "in" } },
+    { "from": { "block": "mpx_clock", "port": "out" }, "to": { "block": "rds", "port": "in" } },
+    { "from": { "block": "rds", "port": "symbols" }, "to": { "block": "symbols", "port": "in" } },
+    { "from": { "block": "symbols", "port": "out" }, "to": { "block": "symbols_file", "port": "in" } },
+    { "from": { "block": "tone", "port": "out" }, "to": { "block": "mix", "port": "in0" } },
+    { "from": { "block": "hum", "port": "out" }, "to": { "block": "mix", "port": "in1" } },
+    { "from": { "block": "mix", "port": "out" }, "to": { "block": "audio_clock", "port": "in" } },
+    { "from": { "block": "audio_clock", "port": "out" }, "to": { "block": "notch", "port": "in" } },
+    { "from": { "block": "notch", "port": "out" }, "to": { "block": "squelch", "port": "in" } },
+    { "from": { "block": "squelch", "port": "out" }, "to": { "block": "audio_file", "port": "in" } }
+  ]
+}

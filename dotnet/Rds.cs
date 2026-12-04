@@ -4,7 +4,7 @@
 // Radio Data System - the digital subcarrier at 57 kHz that carries a station's
 // call sign, its programme type and the scrolling "now playing" text. This
 // block takes the demodulated FM multiplex (MPX) and publishes what it finds as
-// read-only text parameters.
+// readings.
 //
 //   MPX -> mix down by 57 kHz -> low-pass + decimate -> biphase matched filter
 //     -> AGC -> Gardner timing recovery -> Costas loop -> slice
@@ -109,20 +109,20 @@ public sealed class Rds : BlockBase, IHostedBlock
         // Read-only text. There is no stream type for text and no way to route
         // a message port into a design, so a parameter is how decoded text
         // leaves a block.
-        HostParamDescriptor.Text("pi", "PI code"),
-        HostParamDescriptor.Text("ps", "Station name"),
-        HostParamDescriptor.Text("rt", "Radio text"),
-        HostParamDescriptor.Text("pty", "Programme type"),
+        HostParamDescriptor.Reading("pi", HostParamType.String, "PI code"),
+        HostParamDescriptor.Reading("ps", HostParamType.String, "Station name"),
+        HostParamDescriptor.Reading("rt", HostParamType.String, "Radio text"),
+        HostParamDescriptor.Reading("pty", HostParamType.String, "Programme type"),
 
-        HostParamDescriptor.Number("groups", "Groups decoded", 0d, 1e9d),
-        HostParamDescriptor.Number("errors", "Block errors", 0d, 1e9d),
+        HostParamDescriptor.Reading("groups", HostParamType.Double, "Groups decoded"),
+        HostParamDescriptor.Reading("errors", HostParamType.Double, "Block errors"),
 
         // The four that separate the ways RDS fails. Without them every
         // failure reads the same: no text.
-        HostParamDescriptor.Number("level", "Subcarrier level", 0d, 1d),
-        HostParamDescriptor.Number("symbol_rate", "Recovered symbol rate", 0d, 2000d),
-        HostParamDescriptor.Number("lock", "Carrier lock", -1d, 1d),
-        HostParamDescriptor.Number("flips", "Lock-point flips", 0d, 1e9d),
+        HostParamDescriptor.Reading("level", HostParamType.Double, "Subcarrier level"),
+        HostParamDescriptor.Reading("symbol_rate", HostParamType.Double, "Recovered symbol rate"),
+        HostParamDescriptor.Reading("lock", HostParamType.Double, "Carrier lock"),
+        HostParamDescriptor.Reading("flips", HostParamType.Double, "Lock-point flips"),
 
         HostParamDescriptor.Number("mpx_rate", "MPX sample rate", 130_000d, 10_000_000d),
         HostParamDescriptor.Number("costas_bandwidth", "Costas loop bandwidth", 0d, 1d),
@@ -144,6 +144,10 @@ public sealed class Rds : BlockBase, IHostedBlock
 
     public static ReadOnlySpan<HostParamDescriptor> Describe() => s_params;
     public static string Category => "modulation";
+    public static string Label => "RDS";
+    public static string Doc =>
+        "Decodes the RDS subcarrier out of an FM multiplex: station name, programme type and radio text. " +
+        "Feed it the MPX, before de-emphasis, so 57 kHz is still there, and set mpx_rate to match.";
     public static ReadOnlySpan<HostPortDescriptor> DescribeInputPorts() => s_inputs;
     public static ReadOnlySpan<HostPortDescriptor> DescribeOutputPorts() => s_outputs;
 

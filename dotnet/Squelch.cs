@@ -41,6 +41,10 @@ public sealed class Squelch : BlockBase, IHostedBlock
 
     public static ReadOnlySpan<HostParamDescriptor> Describe() => s_params;
     public static string Category => "level";
+    public static string Label => "Squelch";
+    public static string Doc =>
+        "Passes audio through while it is loud enough, and mutes it when it is not. " +
+        "threshold is the level a sample has to reach; hold is how many quiet samples in a row to allow before muting, 0 for none.";
     public static ReadOnlySpan<HostPortDescriptor> DescribeInputPorts() => s_inputs;
     public static ReadOnlySpan<HostPortDescriptor> DescribeOutputPorts() => s_outputs;
 

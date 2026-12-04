@@ -158,7 +158,14 @@ public sealed class RdsTests
             ["pi", "ps", "rt", "pty", "groups", "errors", "level", "symbol_rate", "lock", "flips",
              "mpx_rate", "costas_bandwidth", "timing_bandwidth"],
             settings);
-        Assert.Single(Rds.DescribeInputPorts().ToArray());
+        // What the block reports is a reading, which nothing may set; the
+        // three loop settings are settings.
+        string[] readings = Rds.Describe().ToArray().Where(p => p.IsReading).Select(p => p.Name).ToArray();
+        Assert.Equal(
+            ["pi", "ps", "rt", "pty", "groups", "errors", "level", "symbol_rate", "lock", "flips"],
+            readings);
+        Assert.Equal("RDS", Rds.Label);
+        Assert.StartsWith("Decodes the RDS subcarrier", Rds.Doc);        Assert.Single(Rds.DescribeInputPorts().ToArray());
         Assert.Single(Rds.DescribeOutputPorts().ToArray());
     }
 }

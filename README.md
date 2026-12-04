@@ -34,13 +34,12 @@ Each package is a `.scpkg` attached to the GitHub release. Install the ones
 whose blocks you use:
 
 ```powershell
-signalcraft blocks install https://github.com/modarken/signalcraft-community-blocks/releases/download/v2.0.0/community-blocks-2.0.0.scpkg
-signalcraft blocks install https://github.com/modarken/signalcraft-community-blocks/releases/download/v2.0.0/community-blocks-native-2.0.0.scpkg
+signalcraft blocks install modarken/signalcraft-community-blocks@v2.0.0/community-blocks
+signalcraft blocks install modarken/signalcraft-community-blocks@v2.0.0/community-blocks-native
 ```
 
-`signalcraft blocks install modarken/signalcraft-community-blocks@v2.0.0` takes
-only the first `.scpkg` a release carries, so for this two-package release name
-each file. Installing puts a package in your libraries folder
+The release carries both packages; the last part names the one you want.
+Installing puts a package in your libraries folder
 (`%LOCALAPPDATA%\SignalCraft\libraries\`, `~/.local/share/SignalCraft/libraries/`)
 and never replaces one already there - `signalcraft blocks remove <id>` first.
 

@@ -293,6 +293,7 @@ mod settings {
             doc: Arc::from(doc),
             ty: ParamType::Double as u8,
             runtime: true,
+            reading: false,
             min: Some(min),
             max,
         };

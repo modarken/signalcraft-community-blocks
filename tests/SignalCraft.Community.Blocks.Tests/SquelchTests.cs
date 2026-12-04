@@ -95,6 +95,9 @@ public sealed class SquelchTests
     public void The_type_describes_itself()
     {
         Assert.Equal("level", Squelch.Category);
+        Assert.Equal("Squelch", Squelch.Label);
+        Assert.NotEmpty(Squelch.Doc);
+        Assert.DoesNotContain(Squelch.Describe().ToArray(), p => p.IsReading);
         Assert.Equal(["threshold", "hold"], Squelch.Describe().ToArray().Select(p => p.Name));
         Assert.Single(Squelch.DescribeInputPorts().ToArray());
         Assert.Single(Squelch.DescribeOutputPorts().ToArray());

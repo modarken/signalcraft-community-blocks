@@ -84,7 +84,8 @@ public sealed class Squelch : BlockBase, IHostedBlock
         for (int i = 0; i < n; i++)
         {
             float sample = input[i];
-            if (Math.Abs(sample) >= _threshold)
+            bool loud = Math.Abs(sample) >= _threshold;
+            if (loud)
             {
                 _quiet = 0;
             }
@@ -92,7 +93,10 @@ public sealed class Squelch : BlockBase, IHostedBlock
             {
                 _quiet++;
             }
-            output[i] = _quiet >= _hold ? 0f : sample;
+            // A loud sample always passes. Until 2.0.0 this was only
+            // `_quiet >= _hold`, which with hold 0 is true of every sample, so
+            // "no hold" muted everything, loud samples included.
+            output[i] = loud || _quiet < _hold ? sample : 0f;
         }
 
         readables[0].Consumed = n;

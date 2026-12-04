@@ -59,72 +59,59 @@ fn settled_peak(out: &[f32], tail: usize) -> f64 {
         .fold(0.0_f64, |m, y| m.max(f64::from(y.abs())))
 }
 
-/// |H| at `hz` of the RBJ cookbook notch (Robert Bristow-Johnson, "Cookbook
-/// formulae for audio EQ biquad filter coefficients"), worked out here from
-/// the cookbook and not from the block, so the two are compared rather than
-/// one copied into the other. The cookbook states the notch's width in
-/// octaves; the block takes Hz and converts it as `bw / f0`, so that is the
-/// width given here.
-fn rbj_magnitude(fs: f64, f0: f64, bw_hz: f64, hz: f64) -> f64 {
-    let w0 = 2.0 * PI * f0 / fs;
-    let octaves = bw_hz / f0;
-    let alpha = w0.sin() * ((2.0_f64.ln() / 2.0) * octaves * w0 / w0.sin()).sinh();
-    // H(z) = (1 - 2cos(w0) z^-1 + z^-2) / ((1 + alpha) - 2cos(w0) z^-1 + (1 - alpha) z^-2)
+/// |H| at `hz` of the biquad these coefficients describe, evaluated directly
+/// from the transfer function - nothing of how the block chose them.
+fn magnitude(c: [f64; 5], fs: f64, hz: f64) -> f64 {
+    let [b0, b1, b2, a1, a2] = c;
     let w = 2.0 * PI * hz / fs;
     let (c1, s1) = (w.cos(), -w.sin());
     let (c2, s2) = ((2.0 * w).cos(), -(2.0 * w).sin());
-    let k = -2.0 * w0.cos();
-    let num = (1.0 + k * c1 + c2, k * s1 + s2);
-    let den = (
-        1.0 + alpha + k * c1 + (1.0 - alpha) * c2,
-        k * s1 + (1.0 - alpha) * s2,
-    );
+    let num = (b0 + b1 * c1 + b2 * c2, b1 * s1 + b2 * s2);
+    let den = (1.0 + a1 * c1 + a2 * c2, a1 * s1 + a2 * s2);
     num.0.hypot(num.1) / den.0.hypot(den.1)
 }
 
-/// The input the C++ reference was made from: 512 samples of a 32-bit LCG,
-/// each exactly representable, so C++ and Rust start from the same bits.
-fn cpp_input() -> Vec<f32> {
-    let mut s: u32 = 12_345;
-    (0..512)
-        .map(|_| {
-            s = s.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            #[allow(clippy::cast_possible_wrap, clippy::cast_precision_loss)]
-            let v = ((s >> 8) as i32 - (1 << 23)) as f32 / (1 << 23) as f32;
-            v
-        })
-        .collect()
+/// Where |H| crosses 1/sqrt(2) between `lo` and `hi`, by bisection; |H| is
+/// monotonic on each side of the notch.
+fn crossing(c: [f64; 5], fs: f64, mut lo: f64, mut hi: f64) -> f64 {
+    let target = std::f64::consts::FRAC_1_SQRT_2;
+    let below_at_lo = magnitude(c, fs, lo) < target;
+    for _ in 0..200 {
+        let mid = 0.5 * (lo + hi);
+        if (magnitude(c, fs, mid) < target) == below_at_lo {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    0.5 * (lo + hi)
 }
 
-#[test]
-fn the_same_samples_as_the_c_plus_plus_block_bit_for_bit() {
-    // C++: community::NotchBlock, 1.1.4 (cpp/include/community/notch.hpp),
-    // run unchanged over the same input in the same two calls.
-    const CPP: [u32; 512] = include!("cpp_1_1_4.rs.in");
-    let mut notch = Notch::create(&[
-        (Arc::from("sample_rate"), ParamValue::F64(48_000.0)),
-        (Arc::from("frequency"), ParamValue::F64(1_000.0)),
-        (Arc::from("width"), ParamValue::F64(50.0)),
+fn notch(fs: f64, f0: f64, w: f64) -> Notch {
+    Notch::create(&[
+        (Arc::from("sample_rate"), ParamValue::F64(fs)),
+        (Arc::from("frequency"), ParamValue::F64(f0)),
+        (Arc::from("width"), ParamValue::F64(w)),
     ])
-    .unwrap();
-    let x = cpp_input();
-    let (c1, mut y) = call(&mut notch, &x[..300], 300);
-    let (c2, y2) = call(&mut notch, &x[300..], 212);
-    assert_eq!((c1, c2), (300, 212));
-    y.extend(y2);
-    let differing = y.iter().zip(CPP).filter(|(r, c)| r.to_bits() != *c).count();
-    assert_eq!(
-        differing, 0,
-        "{differing} of 512 samples differ from the C++"
-    );
+    .unwrap()
+}
+
+fn change(name: &str, value: f64) -> ParamChange {
+    ParamChange {
+        name: Arc::from(name),
+        value: ParamValue::F64(value),
+        accepted: false,
+    }
 }
 
 #[test]
 fn the_notch_frequency_is_removed() {
     let mut notch = Notch::new(); // 50 Hz, 4 Hz wide, 48 kHz
+    let at_f0 = magnitude(notch.coefficients(), 48_000.0, 50.0);
+    assert!(at_f0 < 1e-7, "|H(50 Hz)| = {at_f0}");
     let out = run(&mut notch, &sine(50.0, 48_000.0, 4.0));
     // A 4 Hz notch rings for about 1 / (pi * 4) s; four seconds is ~50 time
-    // constants. The cookbook's |H(f0)| is exactly zero.
+    // constants.
     assert!(
         settled_peak(&out, 4800) < 1e-4,
         "50 Hz left at {}",
@@ -133,54 +120,112 @@ fn the_notch_frequency_is_removed() {
 }
 
 #[test]
-fn a_frequency_well_away_passes_at_the_cookbooks_level() {
+fn a_frequency_well_away_passes_at_the_filters_level() {
     let mut notch = Notch::new();
     let out = run(&mut notch, &sine(1000.0, 48_000.0, 1.0));
-    let expected = rbj_magnitude(48_000.0, 50.0, 4.0, 1000.0);
+    let expected = magnitude(notch.coefficients(), 48_000.0, 1000.0);
     let measured = settled_peak(&out, 4800);
-    // 0.999995 by the cookbook: 1 kHz is twenty times the notch frequency.
     assert!(
-        (expected - 0.999_995).abs() < 1e-5,
-        "cookbook says {expected}"
+        expected > 0.99999,
+        "1 kHz is twenty times the notch: {expected}"
     );
     assert!(
         (measured - expected).abs() < 1e-4,
-        "1 kHz passed at {measured}, the cookbook says {expected}"
+        "1 kHz passed at {measured}, the filter says {expected}"
     );
 }
 
 #[test]
-fn the_edges_of_the_notch_are_where_the_c_plus_plus_put_them() {
-    // Mains hum at 60 Hz, `width` 10. The block turns Hz into the cookbook's
-    // octaves as width / frequency, as the C++ did - and that is short by a
-    // factor of ln 2: an octave width B is log2((f0 + w/2) / (f0 - w/2)),
-    // about w / (f0 ln 2). So the -3 dB points sit at 60 +/- 10 ln2 / 2, near
-    // 56.5 and 63.5 Hz, and 55 and 65 Hz are still at -1.6 dB. Kept as the
-    // C++ had it, so a design moved from 1.1.4 filters the same; this test
-    // holds the behaviour so that correcting it is a decision, not an
-    // accident.
-    let mut notch = Notch::create(&[
-        (Arc::from("frequency"), ParamValue::F64(60.0)),
-        (Arc::from("width"), ParamValue::F64(10.0)),
-    ])
-    .unwrap();
-    let half = 10.0 * 2.0_f64.ln() / 2.0;
-    for hz in [60.0 - half, 60.0 + half] {
-        let measured = settled_peak(&run(&mut notch, &sine(hz, 48_000.0, 3.0)), 4800);
-        let expected = rbj_magnitude(48_000.0, 60.0, 10.0, hz);
+fn width_is_the_distance_between_the_minus_3_db_points() {
+    // Until 2.0.0, as in the C++, these were narrower by a factor of ln 2:
+    // the 60 Hz, 10 Hz case was 6.93 Hz wide.
+    for (fs, f0, w) in [
+        (48_000.0, 60.0, 10.0),
+        (48_000.0, 50.0, 4.0),
+        (48_000.0, 1_000.0, 500.0),
+        (250_000.0, 19_000.0, 200.0),
+        (48_000.0, 20_000.0, 2_000.0),
+    ] {
+        let c = notch(fs, f0, w).coefficients();
+        let lower = crossing(c, fs, 1e-6, f0);
+        let upper = crossing(c, fs, f0, fs / 2.0 - 1e-6);
         assert!(
-            (measured - expected).abs() < 2e-3,
-            "{hz} Hz: measured {measured}, the cookbook says {expected}"
-        );
-        assert!(
-            // w / (f0 ln 2) is the first term of the octave width, so the
-            // -3 dB point is only near here: 0.7175 at the lower edge.
-            (expected - std::f64::consts::FRAC_1_SQRT_2).abs() < 0.015,
-            "{hz} Hz is not a -3 dB point: {expected}"
+            ((upper - lower) - w).abs() < 1e-6,
+            "{f0} Hz, width {w}, at {fs}: -3 dB at {lower} and {upper}, {} apart",
+            upper - lower
         );
     }
-    let at_55 = rbj_magnitude(48_000.0, 60.0, 10.0, 55.0);
-    assert!((at_55 - 0.8333).abs() < 1e-3, "55 Hz at {at_55}");
+}
+
+#[test]
+fn a_sine_at_either_edge_comes_out_3_db_down() {
+    let fs = 48_000.0;
+    let mut n = notch(fs, 60.0, 10.0);
+    let c = n.coefficients();
+    for hz in [
+        crossing(c, fs, 1e-6, 60.0),
+        crossing(c, fs, 60.0, fs / 2.0 - 1e-6),
+    ] {
+        let measured = settled_peak(&run(&mut n, &sine(hz, fs, 3.0)), 4800);
+        assert!(
+            (measured - std::f64::consts::FRAC_1_SQRT_2).abs() < 2e-3,
+            "{hz} Hz came out at {measured}"
+        );
+    }
+}
+
+#[test]
+fn a_frequency_at_or_above_half_the_rate_is_refused_by_name() {
+    // Until 2.0.0 a notch at exactly half the rate was designed, as a filter
+    // of NaN, and every sample after it was NaN.
+    for f0 in [24_000.0, 30_000.0] {
+        let refused = Notch::create(&[(Arc::from("frequency"), ParamValue::F64(f0))]);
+        assert_eq!(
+            refused.err(),
+            Some(format!(
+                "Notch: frequency {f0} Hz must be above zero and below half the sample rate (24000 Hz)"
+            ))
+        );
+    }
+    let wide = Notch::create(&[(Arc::from("width"), ParamValue::F64(24_000.0))]);
+    assert_eq!(
+        wide.err().as_deref(),
+        Some("Notch: width 24000 Hz must be above zero and below half the sample rate (24000 Hz)")
+    );
+    let zero = Notch::create(&[(Arc::from("width"), ParamValue::F64(0.0))]);
+    assert!(zero.is_err());
+}
+
+#[test]
+fn a_running_change_past_half_the_rate_is_not_taken_and_changes_nothing() {
+    let mut n = Notch::new();
+    let before = n.coefficients();
+    let mut step = [change("frequency", 24_000.0), change("width", 6.0)];
+    n.apply(&mut step);
+    assert!(
+        !step[0].accepted && !step[1].accepted,
+        "half a step is not taken"
+    );
+    assert_eq!(n.coefficients(), before);
+    assert_eq!(n.get_param("frequency"), ParamValue::F64(50.0));
+    assert!(n.coefficients().iter().all(|c| c.is_finite()));
+}
+
+#[test]
+fn a_step_is_judged_whole_so_rate_and_frequency_can_move_together() {
+    // 30 kHz is above half of 48 kHz but below half of 96 kHz: the step is
+    // checked as a whole, whatever order its changes come in.
+    let mut n = Notch::new();
+    let mut step = [
+        change("frequency", 30_000.0),
+        change("sample_rate", 96_000.0),
+    ];
+    n.apply(&mut step);
+    assert!(step[0].accepted && step[1].accepted);
+    assert_eq!(
+        n.coefficients(),
+        notch(96_000.0, 30_000.0, 4.0).coefficients()
+    );
 }
 
 #[test]
@@ -199,35 +244,18 @@ fn the_settings_are_read_back_as_given() {
 
 #[test]
 fn a_running_change_takes_every_setting_of_its_step_and_redesigns_once() {
-    let mut notch = Notch::new();
-    let before = notch.coefficients();
+    let mut n = Notch::new();
+    let before = n.coefficients();
     let mut step = [
-        ParamChange {
-            name: Arc::from("frequency"),
-            value: ParamValue::F64(60.0),
-            accepted: false,
-        },
-        ParamChange {
-            name: Arc::from("width"),
-            value: ParamValue::F64(2.0),
-            accepted: false,
-        },
-        ParamChange {
-            name: Arc::from("unknown"),
-            value: ParamValue::F64(1.0),
-            accepted: false,
-        },
+        change("frequency", 60.0),
+        change("width", 2.0),
+        change("unknown", 1.0),
     ];
-    notch.apply(&mut step);
+    n.apply(&mut step);
     assert!(step[0].accepted && step[1].accepted);
     assert!(!step[2].accepted, "a setting it does not have is not taken");
-    let designed = Notch::create(&[
-        (Arc::from("frequency"), ParamValue::F64(60.0)),
-        (Arc::from("width"), ParamValue::F64(2.0)),
-    ])
-    .unwrap();
-    assert_ne!(notch.coefficients(), before);
-    assert_eq!(notch.coefficients(), designed.coefficients());
+    assert_ne!(n.coefficients(), before);
+    assert_eq!(n.coefficients(), notch(48_000.0, 60.0, 2.0).coefficients());
 }
 
 #[test]
@@ -237,32 +265,6 @@ fn a_setting_that_is_not_a_number_is_refused_by_name() {
         refused.err().as_deref(),
         Some("Notch: frequency must be a number")
     );
-}
-
-#[test]
-fn a_notch_it_cannot_design_keeps_the_filter_it_had() {
-    // A zero width (below its declared floor, so only a direct call gets
-    // here) is refused by the designer and the old filter stays, as in C++.
-    let mut notch = Notch::new();
-    let kept = notch.coefficients();
-    let mut zero = [ParamChange {
-        name: Arc::from("width"),
-        value: ParamValue::F64(0.0),
-        accepted: false,
-    }];
-    notch.apply(&mut zero);
-    assert!(zero[0].accepted);
-    assert_eq!(notch.coefficients(), kept);
-}
-
-#[test]
-fn a_notch_at_nyquist_designs_a_filter_of_nan_as_the_c_plus_plus_did() {
-    // The C++ guarded only sin(w0) == 0, and in doubles sin(pi) is 1.2e-16,
-    // so a notch at exactly half the rate overflows sinh and every later
-    // sample is NaN. Kept as the C++ had it and held here, so that refusing a
-    // frequency at or above Nyquist is a decision, not an accident.
-    let notch = Notch::create(&[(Arc::from("frequency"), ParamValue::F64(24_000.0))]).unwrap();
-    assert!(notch.coefficients()[4].is_nan());
 }
 
 #[test]

@@ -37,6 +37,28 @@ public sealed class RdsTests
         Assert.True(Harness.Get(rds, "level") > 0, "no subcarrier level");
     }
 
+    [Theory]
+    [InlineData(240_000)]
+    [InlineData(192_000)]
+    [InlineData(480_000)]
+    public void A_clean_multiplex_decodes_with_no_block_errors(double mpxRate)
+    {
+        // Until 2.0.0 the timing loop's error had the wrong sign and the
+        // sampling instant slipped a whole bit every few hundred, costing
+        // about a quarter of all groups - 39 block errors in 8 s of this
+        // signal. A clean signal has no reason to lose a single block.
+        var rds = Make(mpxRate);
+        Decode(rds, new RdsEncoder().Multiplex(mpxRate, seconds: 8));
+
+        Assert.Equal(0, Harness.Get(rds, "errors"));
+        Assert.Equal(0, Harness.Get(rds, "flips"));
+        // On the real axis, inside the -1 .. 1 the reading declares.
+        Assert.InRange(Harness.Get(rds, "lock"), 0.8, 1.0);
+        // 8 s is 9500 bits, 91 groups of 104; the first one begins wherever
+        // the synchroniser first finds a block A.
+        Assert.True(Harness.Get(rds, "groups") >= 89, $"groups {Harness.Get(rds, "groups")}");
+    }
+
     [Fact]
     public void Decodes_at_another_multiplex_rate()
     {

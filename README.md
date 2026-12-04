@@ -147,32 +147,53 @@ could depend on.
 
 - **Squelch**, sample by sample, against its rule: open at the threshold, muted
   after `hold` quiet samples, state carried across calls.
-- **Notch**, against the RBJ cookbook's magnitude at named frequencies (the
-  notch frequency removed, 1 kHz passed at 0.999995), and **bit for bit against
-  the C++ block of 1.1.4**, compiled unchanged and run over the same input.
+- **Notch**, from its own coefficients: the notch frequency removed, 1 kHz
+  passed, and the distance between the -3 dB points equal to `width` to a
+  millionth of a hertz at five frequencies and two rates; a sine at either edge
+  comes out 3 dB down; a frequency or width at or above half the rate is
+  refused by name, at construction and while running.
 - **Rds**, end to end: `RdsEncoder` writes an FM multiplex carrying a station
   (PI, PS, PTY, radio text, written from the standard with its own checkword
-  arithmetic), and the block has to decode it - clean, through noise, at two
-  multiplex rates, with a radio-text A/B change.
-- The C# blocks' source is unchanged from 1.1.4, and gives the same bytes and
-  readings on SignalCraft 0.7.45 and on this SignalCraft.
+  arithmetic), and the block has to decode it - clean with **no block errors**
+  at 192, 240 and 480 kHz, through noise, with a radio-text A/B change.
+- Before the fixes below, the port was checked against 1.1.4 directly: the C#
+  blocks gave the same bytes and readings on SignalCraft 0.7.45 and on this
+  SignalCraft, and the Rust Notch the C++ Notch's samples bit for bit.
 
-### Behaviour kept from 1.1.4
+### Fixed in 2.0.0
 
-These are as 1.1.4 had them, and a test holds each, so changing one is a
-decision rather than an accident:
+Each was a defect in 1.1.4, and each now has a test.
 
-- `Notch`'s `width` turns Hz into the cookbook's octaves as `width / frequency`,
-  which is short by a factor of ln 2: the -3 dB points sit at `frequency +/-
-  0.35 * width`, so a "10 Hz" notch is about 6.9 Hz wide.
-- `Notch` at exactly half the sample rate designs a filter of NaN.
-- `Squelch` with `hold` 0 mutes everything, loud samples included.
+- **Rds lost about a quarter of all groups, even on a clean signal.** The
+  Gardner timing loop added its error where it had to subtract it. Through the
+  biphase matched filter that made the seam between two bits the loop's one
+  stable point and the eye centre an unstable one, so the sampling instant
+  wandered off the eye, the phase hunt jumped it back half a symbol, and it
+  landed a whole bit early or late: three bad blocks and a resync each time.
+  On 8 s of a clean test station 1.1.4 decoded 71 groups with 39 block errors;
+  2.0.0 decodes 91 with none, and the phase hunt never fires. The "two lock
+  points" the source described were this bug.
+- **Notch's `width` was narrower than asked by a factor of ln 2** - a 10 Hz
+  notch was 6.9 Hz wide at -3 dB - because Hz were turned into the cookbook's
+  octaves as `width / frequency`. It is now exactly the distance between the
+  -3 dB points.
+- **Notch at half the sample rate was a filter of NaN**, and every sample after
+  it NaN. A frequency or width at or above half the rate is now refused by
+  name - "Notch: frequency 24000 Hz must be above zero and below half the
+  sample rate (24000 Hz)" - and a running change that would make one is not
+  taken.
+- **Squelch with `hold` 0 muted everything**, loud samples included. It now
+  means no hold: a quiet sample is muted at once and a loud one always passes.
 
-One change: `Notch`'s `frequency` and `width` lost their ceilings (1 MHz and
-10 kHz). SignalCraft now holds every set to a declared range, and a ceiling
-that is only true at some sample rates would silently move a notch at a higher
-one.
+With the timing fixed, `Rds`'s `lock` reading read up to 4.7 against its
+declared -2 to 2: it was |Re| - |Im| of the symbols unscaled, and sampling the
+eye centre makes them larger. It is now divided by |Re| + |Im|, so it reads -1
+to 1 whatever the level: 1 on the real axis (locked), 0 a ring.
 
+And one change of declaration: `Notch`'s `frequency` and `width` lost their
+ceilings (1 MHz and 10 kHz). SignalCraft now holds every set to a declared
+range, and a ceiling that is only true at some sample rates would silently move
+a notch at a higher one; the block holds both below half its own rate instead.
 ### Moving a design from 1.1.4
 
 - `Rds` and `Squelch` are the same types, `Community.Rds` and

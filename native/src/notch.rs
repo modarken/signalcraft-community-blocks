@@ -1,12 +1,17 @@
 //! Notch: removes one frequency and leaves the rest.
 //!
 //! Ported from the C++ block this library shipped until 1.1.4
-//! (`cpp/include/community/notch.hpp`, `community::NotchBlock`). The filter
-//! is the same, line for line: a standard two-pole RBJ notch in double
-//! precision, its coefficients recomputed whenever a setting moves. What
-//! changed is everything around it - the C++ base class and parameter store
-//! became `impl Block`, and the hand-written catalog row became what the
-//! block says about itself through the plug-in table.
+//! (`cpp/include/community/notch.hpp` at tag v1.1.4, `community::NotchBlock`):
+//! a two-pole RBJ notch in double precision, its coefficients recomputed
+//! whenever a setting moves. The C++ base class and parameter store became
+//! `impl Block`, and the hand-written catalog row became what the block says
+//! about itself through the plug-in table.
+//!
+//! Two defects of the C++ were corrected in 2.0.0: `width` is now exactly the
+//! -3 dB width (it was narrower by a factor of ln 2), and a frequency or width
+//! at or above half the sample rate is refused by name (a notch at exactly
+//! half the rate was a filter of NaN). Before those corrections the port gave
+//! the C++ block's samples bit for bit (commit 4cf41b9).
 
 use crate::notch::settings::{FREQUENCY, SAMPLE_RATE, WIDTH, specs};
 use signalcraft::block::*;
@@ -36,7 +41,7 @@ pub struct Notch {
 }
 
 impl Notch {
-    /// A notch with the C++ block's defaults: 50 Hz, 4 Hz wide, at 48 kHz.
+    /// A notch with the defaults the C++ block had: 50 Hz, 4 Hz wide, at 48 kHz.
     #[must_use]
     pub fn new() -> Self {
         let mut n = Self {
@@ -66,38 +71,53 @@ impl Notch {
         [self.b0, self.b1, self.b2, self.a1, self.a2]
     }
 
-    /// Takes a setting by name. Unknown names and values that are not
-    /// numbers are not taken.
-    fn take(&mut self, id: &str, value: &ParamValue) -> bool {
-        let Some(v) = as_f64(value) else {
-            return false;
-        };
+    /// The three settings as they would be with `id` set to `value`, or
+    /// `None` for a setting it does not have or a value that is not a number.
+    fn with(
+        &self,
+        (fs, f0, w): (f64, f64, f64),
+        id: &str,
+        value: &ParamValue,
+    ) -> Option<(f64, f64, f64)> {
+        let v = as_f64(value)?;
         match id {
-            SAMPLE_RATE => self.sample_rate = v,
-            FREQUENCY => self.frequency = v,
-            WIDTH => self.width = v,
-            _ => return false,
+            SAMPLE_RATE => Some((v, f0, w)),
+            FREQUENCY => Some((fs, v, w)),
+            WIDTH => Some((fs, f0, v)),
+            _ => None,
         }
-        true
     }
 
-    /// The standard RBJ notch. A combination it cannot design - a value of
-    /// zero or below, or a notch exactly at DC or Nyquist - keeps the
-    /// coefficients it had, as the C++ did.
-    fn design(&mut self) {
-        let fs = self.sample_rate;
-        let f0 = self.frequency;
-        let bw = self.width;
-        if fs <= 0.0 || f0 <= 0.0 || bw <= 0.0 {
-            return;
-        }
+    fn settings(&self) -> (f64, f64, f64) {
+        (self.sample_rate, self.frequency, self.width)
+    }
 
-        let w0 = 2.0 * std::f64::consts::PI * f0 / fs;
-        let sin_w0 = w0.sin();
-        if sin_w0 == 0.0 {
-            return;
-        }
-        let alpha = sin_w0 * (2.0_f64.ln() / 2.0 * (bw / f0) * (w0 / sin_w0)).sinh();
+    /// Takes three settings that [`check`] accepted, and designs for them.
+    fn take(&mut self, (fs, f0, w): (f64, f64, f64)) {
+        self.sample_rate = fs;
+        self.frequency = f0;
+        self.width = w;
+        self.design();
+    }
+
+    /// The notch, for settings [`check`] accepted.
+    ///
+    /// The RBJ cookbook's notch - zeros on the unit circle at `frequency`,
+    /// poles just inside them - with its `alpha` from the width in Hz:
+    /// `alpha = tan(pi * width / sample_rate)`. That makes `width` exactly the
+    /// distance between the two -3 dB points. This filter is half of one plus
+    /// an all-pass whose second coefficient is `a2 = (1 - alpha) / (1 +
+    /// alpha)`, and its -3 dB width `W` (radians) satisfies `a2 = (1 -
+    /// tan(W/2)) / (1 + tan(W/2))` (Regalia and Mitra, 1987).
+    ///
+    /// Until 2.0.0 (and in the C++ before it) `alpha` came from the cookbook's
+    /// width in octaves, taken as `width / frequency`. An octave width is
+    /// `log2((f0 + w/2) / (f0 - w/2))`, about `w / (f0 ln 2)`, so every notch
+    /// was narrower than asked by a factor of ln 2: a 10 Hz notch was 6.9 Hz
+    /// at -3 dB.
+    fn design(&mut self) {
+        let w0 = 2.0 * std::f64::consts::PI * self.frequency / self.sample_rate;
+        let alpha = (std::f64::consts::PI * self.width / self.sample_rate).tan();
         let a0 = 1.0 + alpha;
 
         self.b0 = 1.0 / a0;
@@ -108,6 +128,32 @@ impl Notch {
     }
 }
 
+/// Whether a notch can be designed for these settings, and if not, why, in
+/// words naming the setting. A frequency or width at or above half the
+/// sample rate is past what the samples can carry: until 2.0.0 a notch at
+/// exactly half the rate was designed anyway, as a filter of NaN.
+fn check((fs, f0, w): (f64, f64, f64)) -> Result<(), String> {
+    let nyquist = fs / 2.0;
+    if !above_zero_and_below(fs, f64::INFINITY) {
+        return Err(format!("Notch: sample_rate must be above zero, not {fs}"));
+    }
+    if !above_zero_and_below(f0, nyquist) {
+        return Err(format!(
+            "Notch: frequency {f0} Hz must be above zero and below half the sample rate ({nyquist} Hz)"
+        ));
+    }
+    if !above_zero_and_below(w, nyquist) {
+        return Err(format!(
+            "Notch: width {w} Hz must be above zero and below half the sample rate ({nyquist} Hz)"
+        ));
+    }
+    Ok(())
+}
+
+/// `0 < v < hi`, and false for NaN.
+fn above_zero_and_below(v: f64, hi: f64) -> bool {
+    v > 0.0 && v < hi
+}
 impl Default for Notch {
     fn default() -> Self {
         Self::new()
@@ -169,17 +215,24 @@ impl Block for Notch {
     }
 
     /// Every change of one step at once, then one redesign, so the
-    /// coefficients never describe half a step.
+    /// coefficients never describe half a step. A step that would leave a
+    /// notch it cannot design - a frequency moved past half the sample rate,
+    /// say - is not taken at all, and the filter stays as it was.
     fn apply(&mut self, step: &mut [ParamChange]) {
-        let mut any = false;
-        for c in step.iter_mut() {
-            if self.take(&c.name, &c.value) {
-                c.accepted = true;
-                any = true;
+        let mut next = self.settings();
+        let mut mine = Vec::new();
+        for (i, c) in step.iter().enumerate() {
+            if let Some(s) = self.with(next, &c.name, &c.value) {
+                next = s;
+                mine.push(i);
             }
         }
-        if any {
-            self.design();
+        if mine.is_empty() || check(next).is_err() {
+            return;
+        }
+        self.take(next);
+        for i in mine {
+            step[i].accepted = true;
         }
     }
 }
@@ -187,12 +240,14 @@ impl Block for Notch {
 impl Exported for Notch {
     fn create(settings: &[(Arc<str>, ParamValue)]) -> Result<Self, String> {
         let mut n = Self::new();
+        let mut s = n.settings();
         for (name, value) in settings {
-            if !n.take(name, value) {
-                return Err(format!("Notch: {name} must be a number"));
-            }
+            s = n
+                .with(s, name, value)
+                .ok_or_else(|| format!("Notch: {name} must be a number"))?;
         }
-        n.design();
+        check(s)?;
+        n.take(s);
         Ok(n)
     }
 
@@ -200,7 +255,7 @@ impl Exported for Notch {
         TypeInfo {
             category: "Filters",
             label: "Notch",
-            doc: "Removes one frequency and leaves the rest - mains hum, a leaking pilot, a birdie from a mixer. A two-pole RBJ notch: frequency is its centre, width its -3 dB width, both in Hz, at sample_rate.",
+            doc: "Removes one frequency and leaves the rest - mains hum, a leaking pilot, a birdie from a mixer. A two-pole RBJ notch: frequency is its centre and width the distance between its -3 dB points, both in Hz and both below half of sample_rate.",
             needs: "",
         }
     }

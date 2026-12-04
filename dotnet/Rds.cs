@@ -36,11 +36,12 @@
 // WHY THIS IS ONE BLOCK AND NOT TWO
 // -----------------------------------------------------------------------------
 // It began as a demodulator and a decoder joined by a bit stream, which is the
-// more honest boundary and is how other toolkits split it. It cannot stay that
-// way. A biphase signal gives the timing loop TWO stable lock points, and the
-// only thing that can tell them apart is whether the group synchroniser
-// downstream is finding valid checkwords. That feedback has to cross the
-// boundary, so the boundary has to go.
+// more honest boundary and is how other toolkits split it. It was joined
+// because the timing loop seemed to have TWO stable lock points, and only the
+// group synchroniser downstream could tell them apart. That turned out to be a
+// sign error in the timing loop, fixed in 2.0.0 (see AdvanceTiming); the
+// synchroniser still drives a last-resort hunt, so the two halves stay one
+// block for now, and could be split again.
 //
 // -----------------------------------------------------------------------------
 // Adapted from PetRadio (github.com/modarken, the same author), where it is
@@ -90,8 +91,8 @@ public sealed class Rds : BlockBase, IHostedBlock
     private const double DefaultMpxRate = 480_000d;
 
     /// <summary>
-    /// Symbols of silence before assuming the timing loop took the wrong one
-    /// of the two biphase lock points. About a second - a healthy station
+    /// Symbols of silence before moving the sampling instant half a symbol
+    /// (HuntForTheOtherLockPoint). About a second - a healthy station
     /// delivers a group every 104 symbols.
     /// </summary>
     private const long PhaseHuntSymbols = 1200;
@@ -120,7 +121,7 @@ public sealed class Rds : BlockBase, IHostedBlock
         // failure reads the same: no text.
         HostParamDescriptor.Number("level", "Subcarrier level", 0d, 1d),
         HostParamDescriptor.Number("symbol_rate", "Recovered symbol rate", 0d, 2000d),
-        HostParamDescriptor.Number("lock", "Carrier lock", -2d, 2d),
+        HostParamDescriptor.Number("lock", "Carrier lock", -1d, 1d),
         HostParamDescriptor.Number("flips", "Lock-point flips", 0d, 1e9d),
 
         HostParamDescriptor.Number("mpx_rate", "MPX sample rate", 130_000d, 10_000_000d),
@@ -371,8 +372,22 @@ public sealed class Rds : BlockBase, IHostedBlock
         // the period is a frequency-only loop: any constant timing offset is a
         // stable point, because the period is already right and nothing pushes
         // the instant back onto the symbol.
-        _muTimer += _timingBandwidth * error;
-        _timingPeriod += _timingBandwidth * 0.05d * error;
+        //
+        // THE ERROR IS SUBTRACTED, and until 2.0.0 it was added - which made
+        // the seam between two bits the loop's one stable point and the eye
+        // centre an unstable one. Through the biphase matched filter the
+        // Gardner error, averaged over random data, is positive for an instant
+        // up to half a symbol AFTER the eye centre and negative for one up to
+        // half a symbol before it (0.19 at a quarter symbol either way, zero at
+        // the centre and at the seam). Adding it walked a correctly placed
+        // instant off the eye towards the seam, the hunt below jumped it half a
+        // symbol back, and it landed one symbol early or late: a bit gained or
+        // lost, three bad blocks and a resync, about a quarter of all groups
+        // lost on a clean signal. Subtracting it holds the instant on the eye
+        // centre, and a clean signal decodes with no block errors at all
+        // (RdsTests.A_clean_multiplex_decodes_with_no_block_errors).
+        _muTimer -= _timingBandwidth * error;
+        _timingPeriod -= _timingBandwidth * 0.05d * error;
         _timingPeriod = Math.Clamp(_timingPeriod, _samplesPerSymbol * 0.98d, _samplesPerSymbol * 1.02d);
 
         EmitSymbol(current);
@@ -402,7 +417,17 @@ public sealed class Rds : BlockBase, IHostedBlock
         if (_costasPhase > Math.PI) _costasPhase -= 2d * Math.PI;
         else if (_costasPhase < -Math.PI) _costasPhase += 2d * Math.PI;
 
-        _lockEstimate += 0.01d * ((Math.Abs(rotated.Real) - Math.Abs(rotated.Imag)) - _lockEstimate);
+        // How far the symbols sit on the real axis: 1 locked, 0 a ring (no
+        // carrier lock), -1 locked a quarter turn out. Normalised by the
+        // symbol's size, so it means the same whatever the level; until 2.0.0
+        // it was |Re| - |Im| unscaled, which once the timing loop sampled the
+        // eye centre (see AdvanceTiming) read up to 4.7 against a declared
+        // range of -2 to 2.
+        double size = Math.Abs(rotated.Real) + Math.Abs(rotated.Imag);
+        if (size > 1e-12)
+        {
+            _lockEstimate += 0.01d * (((Math.Abs(rotated.Real) - Math.Abs(rotated.Imag)) / size) - _lockEstimate);
+        }
 
         if (_pending.Count < MaxPending) _pending.Enqueue(rotated);
 
@@ -422,14 +447,20 @@ public sealed class Rds : BlockBase, IHostedBlock
     /// Moves the sampling instant half a symbol when nothing is decoding.
     /// </summary>
     /// <remarks>
-    /// <b>A biphase signal gives the timing loop TWO stable lock points.</b>
-    /// Every bit carries a mid-bit transition, so the eye repeats twice per
-    /// symbol and Gardner is equally happy sampling the data or sampling the
-    /// seam between adjacent bits. Nothing in the timing loop can tell them
-    /// apart - both are minima of the same error - so it settles on whichever
-    /// it reaches first, which is a coin toss at every start. The block
-    /// synchroniser CAN tell them apart, because only the right phase produces
-    /// matching checkwords, so it is what drives this.
+    /// <para>
+    /// This was written for a timing loop that seemed to have TWO stable lock
+    /// points, the data and the seam between bits. It did, but only because
+    /// the loop's error had the wrong sign (see <see cref="AdvanceTiming"/>):
+    /// the seam was its stable point and the eye centre an unstable one. With
+    /// the sign right there is one stable point a symbol, on the eye, and on a
+    /// decodable signal this never fires (<c>flips</c> stays 0 -
+    /// RdsTests.A_clean_multiplex_decodes_with_no_block_errors).
+    /// </para>
+    /// <para>
+    /// It stays as a last resort: the block synchroniser is still the only
+    /// thing that knows whether what is being sampled decodes, and a loop
+    /// stuck on a signal it cannot use loses nothing by being moved.
+    /// </para>
     /// </remarks>
     private void HuntForTheOtherLockPoint()
     {

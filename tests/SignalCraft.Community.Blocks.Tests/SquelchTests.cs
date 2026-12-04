@@ -63,14 +63,12 @@ public sealed class SquelchTests
     }
 
     [Fact]
-    public void Hold_zero_mutes_everything_loud_samples_included()
+    public void Hold_zero_is_no_hold_every_quiet_sample_muted_every_loud_one_passed()
     {
-        // The output rule is "quiet >= hold mutes", and with hold 0 that is
-        // true of every sample: hold 0 is a mute, not "no hold". So it was in
-        // 1.1.4, and this holds it so that changing it is a decision.
+        // In 1.1.4 hold 0 muted everything, loud samples included.
         var s = Make(0.1, 0);
-        float[] x = [0.01f, 0.5f, 0.01f];
-        Assert.Equal([0f, 0f, 0f], Harness.Run<float>(s, x));
+        float[] x = [0.01f, 0.5f, 0.01f, -0.3f, 0.1f, 0.09f];
+        Assert.Equal([0f, 0.5f, 0f, -0.3f, 0.1f, 0f], Harness.Run<float>(s, x));
     }
 
     [Fact]

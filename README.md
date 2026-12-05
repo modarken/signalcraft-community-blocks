@@ -21,8 +21,9 @@ SignalCraft had digital-demodulation blocks. The file says so at the top and
 lists what each stage could become. A library is where that work can live and
 be useful, instead of waiting for the core to grow.
 
-This is **2.0.0**, for the Rust SignalCraft (block interface 1). The last
-release for the C++ SignalCraft (0.7.45) is **1.1.4**, tag `v1.1.4`.
+This is **2.0.0**, built against **SignalCraft 0.8.0**, the first release of
+the Rust SignalCraft (block interface 1). The last release for the C++
+SignalCraft (0.7.45) is **1.1.4**, tag `v1.1.4`.
 
 ---
 
@@ -118,12 +119,14 @@ publishes built packages.
 
 ## Building it
 
-Only needed if you are changing this repository. SignalCraft is not published
-anywhere, so both packages build against an install on your machine: an
-extracted SignalCraft zip, or an installed SignalCraft.
+Only needed if you are changing this repository. SignalCraft's NuGet packages
+and its crate are not on nuget.org or crates.io; every SignalCraft carries them,
+so both packages build against SignalCraft as it is installed on your machine
+([SignalCraft releases](https://github.com/modarken/signalcraft/releases)).
 
 ```powershell
-./eng/use-signalcraft.ps1 -SignalCraft <the folder holding signalcraft.cmd>
+./eng/use-signalcraft.ps1        # the installed SignalCraft
+# or: ./eng/use-signalcraft.ps1 -SignalCraft <an extracted release zip>
 
 dotnet test tests/SignalCraft.Community.Blocks.Tests -c Release   # Rds, Squelch
 cargo test --release --manifest-path native/Cargo.toml            # Notch
@@ -133,9 +136,10 @@ dotnet pack dotnet -c Release -o build/nuget    # the NuGet package
 ./examples/community-blocks-demo/run.ps1        # install, validate, run, check
 ```
 
-`use-signalcraft.ps1` copies SignalCraft's NuGet packages into
-`artifacts/nuget` (the only source `NuGet.config` allows for `SignalCraft.*`)
-and links the install's Rust crate source into `.sdk/`, where
+`use-signalcraft.ps1` finds the installed SignalCraft's two roots (the
+application, and the SDK under `%LOCALAPPDATA%\SignalCraft\sdk`), copies its
+NuGet packages into `artifacts/nuget` (the only source `NuGet.config` allows
+for `SignalCraft.*`) and links its Rust crate source into `.sdk/`, where
 `native/Cargo.toml` finds it. Both are gitignored, so nothing checked in names a
 folder on anybody's machine. It refuses an install whose version is not the one
 `Directory.Build.props` pins: a library published to strangers that floated with

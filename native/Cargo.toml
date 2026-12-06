@@ -20,7 +20,7 @@
 
 [package]
 name = "community-blocks-native"
-version = "2.0.2"
+version = "2.0.3"
 edition = "2024"
 # Not published: `blocks pack` carries the source in the package, and a
 # generated Rust program builds it from there.

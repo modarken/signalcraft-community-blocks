@@ -42,7 +42,7 @@
 
 .EXAMPLE
     ./eng/use-signalcraft.ps1
-    ./eng/use-signalcraft.ps1 -SignalCraft D:/tools/signalcraft-0.8.2-win-x64
+    ./eng/use-signalcraft.ps1 -SignalCraft D:/tools/signalcraft-0.8.3-win-x64
 #>
 [CmdletBinding()]
 param(

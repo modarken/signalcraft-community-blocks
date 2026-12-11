@@ -1,8 +1,8 @@
 {
   "imports": [
-    { "name": "community-blocks", "kind": "repo", "version": "2.0.5",
+    { "name": "community-blocks", "kind": "repo", "version": "2.0.6",
       "url": "https://github.com/modarken/signalcraft-community-blocks" },
-    { "name": "community-blocks-native", "kind": "repo", "version": "2.0.5",
+    { "name": "community-blocks-native", "kind": "repo", "version": "2.0.6",
       "url": "https://github.com/modarken/signalcraft-community-blocks" }
   ]
 }

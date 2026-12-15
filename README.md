@@ -21,10 +21,10 @@ SignalCraft had digital-demodulation blocks. The file says so at the top and
 lists what each stage could become. A library is where that work can live and
 be useful, instead of waiting for the core to grow.
 
-This is **2.0.9**, built against **SignalCraft 0.8.13**, for the Rust SignalCraft
-(block interface 1); 2.0.0, 2.0.1, 2.0.2, 2.0.3, 2.0.4, 2.0.5, 2.0.6, 2.0.7 and
-2.0.8 are the same blocks built against 0.8.0, 0.8.1, 0.8.2, 0.8.3, 0.8.4,
-0.8.5, 0.8.6, 0.8.11 and 0.8.12.
+This is **2.0.10**, built against **SignalCraft 0.8.14**, for the Rust SignalCraft
+(block interface 1); 2.0.0, 2.0.1, 2.0.2, 2.0.3, 2.0.4, 2.0.5, 2.0.6, 2.0.7, 2.0.8
+and 2.0.9 are the same blocks built against 0.8.0, 0.8.1, 0.8.2, 0.8.3, 0.8.4,
+0.8.5, 0.8.6, 0.8.11, 0.8.12 and 0.8.13.
 The last release for the C++ SignalCraft (0.7.45) is **1.1.4**, tag `v1.1.4`.
 
 ---
@@ -37,8 +37,8 @@ Each package is a `.scpkg` attached to the GitHub release. Install the ones
 whose blocks you use:
 
 ```powershell
-signalcraft blocks install modarken/signalcraft-community-blocks@v2.0.9/community-blocks
-signalcraft blocks install modarken/signalcraft-community-blocks@v2.0.9/community-blocks-native
+signalcraft blocks install modarken/signalcraft-community-blocks@v2.0.10/community-blocks
+signalcraft blocks install modarken/signalcraft-community-blocks@v2.0.10/community-blocks-native
 ```
 
 The release carries both packages; the last part names the one you want.
@@ -52,8 +52,8 @@ with `from`:
 ```jsonc
 // my-radio.scproj
 { "imports": [
-    { "name": "community-blocks",        "version": "2.0.9" },
-    { "name": "community-blocks-native", "version": "2.0.9" } ] }
+    { "name": "community-blocks",        "version": "2.0.10" },
+    { "name": "community-blocks-native", "version": "2.0.10" } ] }
 ```
 
 ```jsonc

@@ -40,7 +40,6 @@
     <!-- The blocks are written to be READ as examples rather than to satisfy
          an analyser. -->
     <EnableNETAnalyzers>false</EnableNETAnalyzers>
-    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
   </PropertyGroup>
 
   <ItemGroup>

@@ -18,7 +18,6 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <RootNamespace>SignalCraft.Generated</RootNamespace>
     <EnableNETAnalyzers>false</EnableNETAnalyzers>
-    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
   </PropertyGroup>
 
   <ItemGroup>

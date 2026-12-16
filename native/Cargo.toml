@@ -40,5 +40,9 @@ signalcraft = { path = "../.sdk/rust/signalcraft", default-features = false, fea
 # A crate of its own, not a member of any workspace above it.
 [workspace]
 
+# Warnings are errors, in every build, as in SignalCraft's own crates.
+[lints.rust]
+warnings = { level = "deny", priority = -1 }
+
 [profile.release]
 codegen-units = 1

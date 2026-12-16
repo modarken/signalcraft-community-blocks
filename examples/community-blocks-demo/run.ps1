@@ -20,9 +20,10 @@
     6. build/audio.f32 is measured: the 60 Hz hum the notch removed against
        the 1 kHz tone it left.
     7. `signalcraft build --emit rust` writes the same design as a Cargo
-       program - the C# package hosted by the .NET host, Notch compiled in from
-       the crate source its package carries - which cargo builds and which runs
-       and is measured the same way.
+       program over the prebuilt engine library - both packages carried in its
+       packages/ folder and loaded, the C# one through the .NET host and Notch
+       as a plug-in - which cargo builds and which runs and is measured the
+       same way.
 
     Run ../../eng/use-signalcraft.ps1 and ../../eng/pack.ps1 first.
 

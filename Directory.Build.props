@@ -8,7 +8,7 @@
        moving this line.
        ====================================================================== -->
   <PropertyGroup>
-    <SignalCraftVersion>0.8.16</SignalCraftVersion>
-    <CommunityBlocksVersion>2.0.12</CommunityBlocksVersion>
+    <SignalCraftVersion>0.8.17</SignalCraftVersion>
+    <CommunityBlocksVersion>2.0.13</CommunityBlocksVersion>
   </PropertyGroup>
 </Project>

@@ -3,9 +3,11 @@
 # `crate-type = ["cdylib", "rlib"]` makes one source two things. The cdylib is
 # the plug-in `signalcraft blocks pack` builds and packs as the block package
 # community-blocks-native - one file that works in signalcraft.exe, in a C#
-# program and in a Rust program. The rlib is the same blocks as an ordinary
-# Cargo dependency, which is how a generated Rust program takes them: compiled
-# in, with nothing crossing a table.
+# program and in a Rust program, generated ones included: a program a design
+# compiles into carries the plug-in in its packages/ folder and loads it. The
+# rlib is the same blocks as an ordinary Cargo dependency, for a Rust program
+# you write against the `signalcraft` crate yourself: compiled in, with nothing
+# crossing a table.
 #
 # `signalcraft` with `default-features = false, features = ["block"]` is the
 # half a block author needs - the Block trait, export_blocks! and the DSP - and
@@ -20,10 +22,10 @@
 
 [package]
 name = "community-blocks-native"
-version = "2.0.12"
+version = "2.0.13"
 edition = "2024"
-# Not published: `blocks pack` carries the source in the package, and a
-# generated Rust program builds it from there.
+# Not published: `blocks pack` builds it and carries the built plug-in in the
+# package, which is what a generated program loads.
 publish = false
 license = "MIT"
 description = "SignalCraft community blocks, native half: a notch filter"

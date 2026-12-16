@@ -8,8 +8,8 @@
        moving this line.
        ====================================================================== -->
   <PropertyGroup>
-    <SignalCraftVersion>0.8.18</SignalCraftVersion>
-    <CommunityBlocksVersion>2.0.15</CommunityBlocksVersion>
+    <SignalCraftVersion>0.8.19</SignalCraftVersion>
+    <CommunityBlocksVersion>2.0.16</CommunityBlocksVersion>
   </PropertyGroup>
 
   <!-- A warning is an error, in every project here, as in SignalCraft. -->

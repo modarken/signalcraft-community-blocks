@@ -22,7 +22,7 @@
 
 [package]
 name = "community-blocks-native"
-version = "2.0.15"
+version = "2.0.16"
 edition = "2024"
 # Not published: `blocks pack` builds it and carries the built plug-in in the
 # package, which is what a generated program loads.
